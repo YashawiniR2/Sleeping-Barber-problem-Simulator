@@ -1,0 +1,2451 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Sleeping Barber Problem Simulator · OS Synchronization</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link
+    href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600;700&display=swap"
+    rel="stylesheet" />
+  <style>
+    :root {
+      --bg-main: #040b09;
+      --bg-surface: #091612;
+      --bg-surface-elevated: #0d201a;
+      --bg-terminal: #030806;
+      --border-subtle: #163028;
+      --border-bright: #214a3d;
+      --text-primary: #ecfdf5;
+      --text-secondary: #9cb8ae;
+      --text-muted: #5d7c71;
+
+      --emerald: #10b981;
+      --cyan: #06b6d4;
+      --status-success: #34d399;
+      --status-warning: #fbbf24;
+      --status-error: #f87171;
+
+      --gradient-accent: linear-gradient(135deg, #10b981 0%, #06b6d4 100%);
+      --glow-emerald: 0 0 28px rgba(16, 185, 129, 0.16);
+      --glow-strong: 0 0 36px rgba(16, 185, 129, 0.28);
+
+      --font-sans: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+      --font-mono: 'JetBrains Mono', 'Fira Code', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      --radius-lg: 16px;
+      --radius-md: 12px;
+      --radius-sm: 8px;
+    }
+
+    *,
+    *::before,
+    *::after {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    html {
+      scroll-behavior: smooth;
+      background-color: var(--bg-main);
+      color: var(--text-primary);
+      font-family: var(--font-sans);
+      line-height: 1.6;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    body {
+      min-height: 100vh;
+      background-color: var(--bg-main);
+      background-image:
+        radial-gradient(ellipse 80% 50% at 50% -10%, rgba(16, 185, 129, 0.12), transparent 65%),
+        radial-gradient(ellipse 60% 40% at 90% 25%, rgba(6, 182, 212, 0.07), transparent 60%);
+      overflow-x: hidden;
+    }
+
+    /* Subtle grid backdrop */
+    .bg-grid {
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      background-image:
+        linear-gradient(to right, rgba(22, 48, 40, 0.22) 1px, transparent 1px),
+        linear-gradient(to bottom, rgba(22, 48, 40, 0.22) 1px, transparent 1px);
+      background-size: 48px 48px;
+      mask-image: radial-gradient(ellipse 85% 70% at 50% 20%, #000 30%, transparent 100%);
+      z-index: 0;
+    }
+
+    .container {
+      position: relative;
+      z-index: 1;
+      width: 100%;
+      max-width: 1200px;
+      margin: 0 auto;
+      padding: 0 24px;
+    }
+
+    /* Navbar */
+    .navbar {
+      position: sticky;
+      top: 0;
+      z-index: 50;
+      background: rgba(4, 11, 9, 0.82);
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+      border-bottom: 1px solid var(--border-subtle);
+    }
+
+    .nav-inner {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      height: 64px;
+      gap: 16px;
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      text-decoration: none;
+      color: var(--text-primary);
+      font-weight: 700;
+      font-size: 0.98rem;
+      letter-spacing: -0.01em;
+    }
+
+    .brand-dot {
+      width: 10px;
+      height: 10px;
+      border-radius: 999px;
+      background: var(--gradient-accent);
+      box-shadow: 0 0 12px rgba(16, 185, 129, 0.8);
+      animation: pulseDot 2.2s ease-in-out infinite;
+    }
+
+    @keyframes pulseDot {
+
+      0%,
+      100% {
+        transform: scale(1);
+        opacity: 1;
+      }
+
+      50% {
+        transform: scale(1.25);
+        opacity: 0.75;
+      }
+    }
+
+    .nav-links {
+      display: flex;
+      align-items: center;
+      gap: 24px;
+    }
+
+    .nav-links a {
+      color: var(--text-secondary);
+      text-decoration: none;
+      font-size: 0.88rem;
+      font-weight: 500;
+      transition: color 0.2s ease;
+    }
+
+    .nav-links a:hover {
+      color: var(--status-success);
+    }
+
+    .nav-pill {
+      font-family: var(--font-mono);
+      font-size: 0.75rem;
+      color: var(--status-success);
+      background: rgba(16, 185, 129, 0.1);
+      border: 1px solid rgba(16, 185, 129, 0.28);
+      padding: 4px 10px;
+      border-radius: 999px;
+      white-space: nowrap;
+    }
+
+    /* Section spacing */
+    section {
+      padding: 72px 0;
+    }
+
+    .section-header {
+      margin-bottom: 32px;
+    }
+
+    .section-kicker {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      font-family: var(--font-mono);
+      font-size: 0.78rem;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      color: var(--status-success);
+      margin-bottom: 10px;
+    }
+
+    .section-title {
+      font-size: clamp(1.65rem, 3vw, 2.25rem);
+      font-weight: 800;
+      letter-spacing: -0.025em;
+      color: var(--text-primary);
+      margin-bottom: 8px;
+    }
+
+    .section-subtitle {
+      color: var(--text-secondary);
+      font-size: 1rem;
+      max-width: 68ch;
+    }
+
+    /* Cards */
+    .card {
+      background: var(--bg-surface);
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-lg);
+      padding: 24px;
+      box-shadow: var(--glow-emerald);
+      transition: border-color 0.25s ease, transform 0.25s ease;
+    }
+
+    .card:hover {
+      border-color: var(--border-bright);
+    }
+
+    /* Hero */
+    .hero {
+      padding: 56px 0 64px;
+    }
+
+    .hero-grid {
+      display: grid;
+      grid-template-columns: 1.08fr 0.92fr;
+      gap: 36px;
+      align-items: center;
+    }
+
+    .category-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 6px 14px;
+      border-radius: 999px;
+      background: rgba(16, 185, 129, 0.1);
+      border: 1px solid rgba(16, 185, 129, 0.3);
+      color: var(--status-success);
+      font-family: var(--font-mono);
+      font-size: 0.78rem;
+      font-weight: 600;
+      margin-bottom: 18px;
+    }
+
+    .hero h1 {
+      font-size: clamp(2.2rem, 4.4vw, 3.45rem);
+      font-weight: 800;
+      line-height: 1.1;
+      letter-spacing: -0.03em;
+      background: linear-gradient(135deg, #ecfdf5 0%, #34d399 48%, #06b6d4 100%);
+      -webkit-background-clip: text;
+      background-clip: text;
+      color: transparent;
+      margin-bottom: 18px;
+    }
+
+    .hero-subtitle {
+      font-size: 1.06rem;
+      color: var(--text-secondary);
+      max-width: 56ch;
+      margin-bottom: 28px;
+    }
+
+    .hero-actions {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 20px;
+      margin-bottom: 28px;
+    }
+
+    .btn-primary {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      padding: 13px 24px;
+      border-radius: var(--radius-md);
+      border: none;
+      background: var(--gradient-accent);
+      color: #022c22;
+      font-family: var(--font-sans);
+      font-weight: 700;
+      font-size: 0.95rem;
+      text-decoration: none;
+      cursor: pointer;
+      box-shadow: 0 8px 24px rgba(16, 185, 129, 0.28);
+      transition: transform 0.18s ease, box-shadow 0.18s ease, filter 0.18s ease;
+    }
+
+    .btn-primary:hover {
+      transform: translateY(-2px);
+      box-shadow: var(--glow-strong);
+      filter: brightness(1.06);
+    }
+
+    .btn-primary:active {
+      transform: translateY(0);
+    }
+
+    .link-secondary {
+      color: var(--status-success);
+      text-decoration: underline;
+      text-underline-offset: 5px;
+      text-decoration-color: rgba(52, 211, 153, 0.5);
+      font-weight: 600;
+      font-size: 0.95rem;
+      transition: color 0.2s ease, text-decoration-color 0.2s ease;
+    }
+
+    .link-secondary:hover {
+      color: #67e8f9;
+      text-decoration-color: #67e8f9;
+    }
+
+    .flow-pills {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+    }
+
+    .flow-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 7px 13px;
+      border-radius: 999px;
+      background: var(--bg-surface);
+      border: 1px solid var(--border-subtle);
+      color: var(--text-secondary);
+      font-family: var(--font-mono);
+      font-size: 0.78rem;
+      text-decoration: none;
+      transition: border-color 0.2s ease, color 0.2s ease, background 0.2s ease;
+    }
+
+    .flow-pill:hover {
+      border-color: var(--emerald);
+      color: var(--text-primary);
+      background: var(--bg-surface-elevated);
+    }
+
+    /* macOS Terminal Window */
+    .terminal-window {
+      background: var(--bg-terminal);
+      border: 1px solid var(--border-bright);
+      border-radius: var(--radius-lg);
+      overflow: hidden;
+      box-shadow: 0 20px 50px rgba(0, 0, 0, 0.55), var(--glow-emerald);
+    }
+
+    .terminal-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 12px 16px;
+      background: #07120e;
+      border-bottom: 1px solid var(--border-subtle);
+    }
+
+    .mac-dots {
+      display: flex;
+      align-items: center;
+      gap: 7px;
+    }
+
+    .mac-dot {
+      width: 11px;
+      height: 11px;
+      border-radius: 999px;
+    }
+
+    .mac-dot.red {
+      background: #ef4444;
+    }
+
+    .mac-dot.amber {
+      background: #f59e0b;
+    }
+
+    .mac-dot.green {
+      background: #10b981;
+    }
+
+    .terminal-title {
+      font-family: var(--font-mono);
+      font-size: 0.78rem;
+      color: var(--text-secondary);
+    }
+
+    .btn-ghost-sm {
+      font-family: var(--font-mono);
+      font-size: 0.74rem;
+      font-weight: 600;
+      color: var(--status-success);
+      background: rgba(16, 185, 129, 0.1);
+      border: 1px solid rgba(16, 185, 129, 0.3);
+      padding: 4px 10px;
+      border-radius: 6px;
+      cursor: pointer;
+      transition: background 0.18s ease, transform 0.18s ease;
+    }
+
+    .btn-ghost-sm:hover {
+      background: rgba(16, 185, 129, 0.22);
+      transform: translateY(-1px);
+    }
+
+    .hero-terminal-body {
+      padding: 18px;
+      font-family: var(--font-mono);
+      font-size: 0.8rem;
+      line-height: 1.65;
+      min-height: 315px;
+      max-height: 340px;
+      overflow-y: auto;
+      color: var(--text-secondary);
+    }
+
+    .term-line {
+      white-space: pre-wrap;
+      word-break: break-word;
+      margin-bottom: 3px;
+    }
+
+    .term-cursor {
+      display: inline-block;
+      width: 8px;
+      height: 14px;
+      background: var(--status-success);
+      vertical-align: middle;
+      margin-left: 3px;
+      animation: blink 1s step-end infinite;
+    }
+
+    @keyframes blink {
+
+      0%,
+      100% {
+        opacity: 1;
+      }
+
+      50% {
+        opacity: 0;
+      }
+    }
+
+    .c-green {
+      color: var(--status-success);
+    }
+
+    .c-amber {
+      color: var(--status-warning);
+    }
+
+    .c-red {
+      color: var(--status-error);
+    }
+
+    .c-cyan {
+      color: #22d3ee;
+    }
+
+    .c-muted {
+      color: var(--text-muted);
+    }
+
+    /* Learn Section */
+    .core-rule-box {
+      background: linear-gradient(135deg, rgba(16, 185, 129, 0.09), rgba(6, 182, 212, 0.06));
+      border: 1px solid rgba(16, 185, 129, 0.35);
+      border-left: 4px solid var(--emerald);
+      border-radius: var(--radius-lg);
+      padding: 22px 24px;
+      margin-bottom: 28px;
+      box-shadow: var(--glow-emerald);
+    }
+
+    .core-rule-label {
+      font-family: var(--font-mono);
+      font-size: 0.75rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      color: var(--status-success);
+      margin-bottom: 8px;
+    }
+
+    .core-rule-text {
+      color: var(--text-primary);
+      font-size: 1rem;
+      line-height: 1.7;
+    }
+
+    .inline-code {
+      font-family: var(--font-mono);
+      font-size: 0.88em;
+      color: var(--status-success);
+      background: rgba(16, 185, 129, 0.12);
+      border: 1px solid rgba(16, 185, 129, 0.22);
+      padding: 1px 6px;
+      border-radius: 5px;
+    }
+
+    .grid-3 {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 20px;
+      margin-bottom: 28px;
+    }
+
+    .primitive-badge {
+      display: inline-block;
+      font-family: var(--font-mono);
+      font-size: 0.74rem;
+      font-weight: 600;
+      padding: 3px 9px;
+      border-radius: 999px;
+      margin-bottom: 12px;
+    }
+
+    .badge-emerald {
+      color: var(--status-success);
+      background: rgba(52, 211, 153, 0.12);
+      border: 1px solid rgba(52, 211, 153, 0.3);
+    }
+
+    .badge-amber {
+      color: var(--status-warning);
+      background: rgba(251, 191, 36, 0.12);
+      border: 1px solid rgba(251, 191, 36, 0.3);
+    }
+
+    .badge-cyan {
+      color: #22d3ee;
+      background: rgba(6, 182, 212, 0.12);
+      border: 1px solid rgba(6, 182, 212, 0.3);
+    }
+
+    .badge-red {
+      color: var(--status-error);
+      background: rgba(248, 113, 113, 0.12);
+      border: 1px solid rgba(248, 113, 113, 0.3);
+    }
+
+    .card-title-mono {
+      font-family: var(--font-mono);
+      font-size: 1.12rem;
+      font-weight: 700;
+      color: var(--text-primary);
+      margin-bottom: 4px;
+    }
+
+    .card-meta {
+      font-family: var(--font-mono);
+      font-size: 0.78rem;
+      color: var(--text-muted);
+      margin-bottom: 10px;
+    }
+
+    .card p {
+      color: var(--text-secondary);
+      font-size: 0.93rem;
+    }
+
+    /* Comparison card */
+    .comparison-card {
+      margin-bottom: 28px;
+    }
+
+    .comparison-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 20px;
+      margin-top: 16px;
+    }
+
+    .comp-col {
+      background: var(--bg-terminal);
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-md);
+      padding: 18px;
+    }
+
+    .comp-col.bad {
+      border-color: rgba(248, 113, 113, 0.3);
+    }
+
+    .comp-col.good {
+      border-color: rgba(52, 211, 153, 0.35);
+    }
+
+    .comp-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 10px;
+      font-weight: 700;
+      font-size: 0.96rem;
+    }
+
+    .cpu-bar-track {
+      height: 8px;
+      background: #0d1d18;
+      border-radius: 999px;
+      overflow: hidden;
+      margin: 12px 0 8px;
+    }
+
+    .cpu-bar-fill.spin {
+      width: 100%;
+      height: 100%;
+      background: linear-gradient(90deg, #f87171, #fbbf24);
+    }
+
+    .cpu-bar-fill.block {
+      width: 4%;
+      height: 100%;
+      background: var(--gradient-accent);
+    }
+
+    /* Live Pseudocode Panel */
+    .pseudocode-wrapper {
+      padding: 24px;
+    }
+
+    .pseudo-header {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      margin-bottom: 18px;
+    }
+
+    .pseudo-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 18px;
+    }
+
+    .code-pane {
+      background: var(--bg-terminal);
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-md);
+      overflow: hidden;
+    }
+
+    .code-pane-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 10px 14px;
+      background: #07120e;
+      border-bottom: 1px solid var(--border-subtle);
+      font-family: var(--font-mono);
+      font-size: 0.8rem;
+      font-weight: 700;
+      color: var(--text-primary);
+    }
+
+    .code-lines {
+      padding: 10px 0;
+      font-family: var(--font-mono);
+      font-size: 0.78rem;
+      line-height: 1.75;
+    }
+
+    .code-line {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      padding: 2px 14px;
+      border-left: 3px solid transparent;
+      color: var(--text-secondary);
+      transition: background 0.18s ease, border-color 0.18s ease, color 0.18s ease;
+    }
+
+    .code-line-num {
+      color: var(--text-muted);
+      width: 18px;
+      text-align: right;
+      user-select: none;
+      flex-shrink: 0;
+    }
+
+    .code-line.active-line {
+      background: rgba(16, 185, 129, 0.16);
+      border-left-color: var(--status-success);
+      color: var(--text-primary);
+      box-shadow: inset 0 0 18px rgba(16, 185, 129, 0.08);
+    }
+
+    .code-line.active-line .code-line-num {
+      color: var(--status-success);
+      font-weight: 700;
+    }
+
+    .code-line.active-warn {
+      background: rgba(251, 191, 36, 0.14);
+      border-left-color: var(--status-warning);
+      color: #fef3c7;
+    }
+
+    .code-line.active-error {
+      background: rgba(248, 113, 113, 0.15);
+      border-left-color: var(--status-error);
+      color: #fee2e2;
+    }
+
+    /* Simulator Controls */
+    .controls-bar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 20px;
+      margin-bottom: 18px;
+    }
+
+    .sliders-group {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 24px;
+      flex: 1 1 420px;
+    }
+
+    .slider-control {
+      flex: 1 1 190px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .slider-label {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 0.86rem;
+      font-weight: 600;
+      color: var(--text-secondary);
+    }
+
+    .slider-val {
+      font-family: var(--font-mono);
+      color: var(--status-success);
+      background: rgba(16, 185, 129, 0.12);
+      border: 1px solid rgba(16, 185, 129, 0.25);
+      padding: 2px 8px;
+      border-radius: 6px;
+      font-size: 0.8rem;
+    }
+
+    input[type="range"] {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 100%;
+      height: 6px;
+      background: #122821;
+      border-radius: 999px;
+      outline: none;
+      cursor: pointer;
+    }
+
+    input[type="range"]::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 18px;
+      height: 18px;
+      border-radius: 999px;
+      background: var(--gradient-accent);
+      border: 2px solid #040b09;
+      box-shadow: 0 0 10px rgba(16, 185, 129, 0.6);
+      cursor: pointer;
+      transition: transform 0.15s ease;
+    }
+
+    input[type="range"]::-webkit-slider-thumb:hover {
+      transform: scale(1.15);
+    }
+
+    input[type="range"]::-moz-range-thumb {
+      width: 18px;
+      height: 18px;
+      border-radius: 999px;
+      background: var(--emerald);
+      border: 2px solid #040b09;
+      cursor: pointer;
+    }
+
+    .buttons-group {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .btn-secondary {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 11px 18px;
+      border-radius: var(--radius-md);
+      border: 1px solid var(--border-bright);
+      background: var(--bg-surface-elevated);
+      color: var(--text-primary);
+      font-family: var(--font-sans);
+      font-weight: 600;
+      font-size: 0.9rem;
+      cursor: pointer;
+      transition: all 0.18s ease;
+    }
+
+    .btn-secondary:hover {
+      border-color: var(--emerald);
+      color: var(--status-success);
+    }
+
+    .btn-secondary.active-autorun {
+      background: rgba(16, 185, 129, 0.16);
+      border-color: var(--status-success);
+      color: var(--status-success);
+      box-shadow: 0 0 18px rgba(16, 185, 129, 0.24);
+    }
+
+    .btn-danger-ghost {
+      padding: 11px 16px;
+      border-radius: var(--radius-md);
+      border: 1px solid rgba(248, 113, 113, 0.3);
+      background: rgba(248, 113, 113, 0.08);
+      color: var(--status-error);
+      font-family: var(--font-sans);
+      font-weight: 600;
+      font-size: 0.9rem;
+      cursor: pointer;
+      transition: all 0.18s ease;
+    }
+
+    .btn-danger-ghost:hover {
+      background: rgba(248, 113, 113, 0.16);
+      border-color: var(--status-error);
+    }
+
+    /* KPI Strip */
+    .kpi-strip {
+      display: grid;
+      grid-template-columns: repeat(5, 1fr);
+      gap: 14px;
+      margin-bottom: 18px;
+    }
+
+    .kpi-card {
+      background: var(--bg-surface);
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-md);
+      padding: 14px 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      transition: border-color 0.2s ease, box-shadow 0.2s ease;
+    }
+
+    .kpi-card.pulse {
+      animation: kpiPulse 0.45s ease;
+    }
+
+    @keyframes kpiPulse {
+      0% {
+        transform: scale(1);
+        border-color: var(--border-subtle);
+      }
+
+      45% {
+        transform: scale(1.025);
+        border-color: var(--status-success);
+        box-shadow: 0 0 18px rgba(52, 211, 153, 0.28);
+      }
+
+      100% {
+        transform: scale(1);
+        border-color: var(--border-subtle);
+      }
+    }
+
+    .kpi-label {
+      font-family: var(--font-mono);
+      font-size: 0.74rem;
+      color: var(--text-muted);
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+    }
+
+    .kpi-value {
+      font-family: var(--font-mono);
+      font-size: 1.5rem;
+      font-weight: 700;
+      color: var(--text-primary);
+    }
+
+    .kpi-sub {
+      font-size: 0.75rem;
+      color: var(--text-secondary);
+    }
+
+    .mutex-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      width: fit-content;
+      font-family: var(--font-mono);
+      font-size: 0.85rem;
+      font-weight: 700;
+      padding: 5px 11px;
+      border-radius: 999px;
+    }
+
+    .mutex-unlocked {
+      color: var(--status-success);
+      background: rgba(52, 211, 153, 0.14);
+      border: 1px solid rgba(52, 211, 153, 0.35);
+    }
+
+    .mutex-locked {
+      color: var(--status-warning);
+      background: rgba(251, 191, 36, 0.15);
+      border: 1px solid rgba(251, 191, 36, 0.4);
+    }
+
+    .stats-inline {
+      display: flex;
+      align-items: baseline;
+      gap: 10px;
+      font-family: var(--font-mono);
+      font-size: 1.25rem;
+      font-weight: 700;
+    }
+
+    /* Dropped Toast Banner */
+    .toast-slot {
+      min-height: 0;
+      margin-bottom: 14px;
+    }
+
+    .drop-toast {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 12px 16px;
+      border-radius: var(--radius-md);
+      background: rgba(248, 113, 113, 0.12);
+      border: 1px solid rgba(248, 113, 113, 0.45);
+      color: #fecaca;
+      font-size: 0.9rem;
+      animation: slideDown 0.25s ease;
+    }
+
+    @keyframes slideDown {
+      from {
+        opacity: 0;
+        transform: translateY(-8px);
+      }
+
+      to {
+        opacity: 1;
+        transform: translateY(0);
+      }
+    }
+
+    .hidden {
+      display: none !important;
+    }
+
+    /* Visual Barbershop Canvas */
+    .shop-canvas {
+      display: grid;
+      grid-template-columns: 0.95fr 1.25fr;
+      gap: 20px;
+      margin-bottom: 20px;
+    }
+
+    .shop-panel {
+      background: var(--bg-surface);
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-lg);
+      padding: 22px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      min-height: 260px;
+      box-shadow: var(--glow-emerald);
+    }
+
+    .panel-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      margin-bottom: 18px;
+    }
+
+    .panel-title {
+      font-weight: 700;
+      font-size: 1rem;
+      color: var(--text-primary);
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .barber-stage {
+      background: var(--bg-terminal);
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-md);
+      padding: 20px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      text-align: center;
+      gap: 14px;
+      position: relative;
+      overflow: hidden;
+    }
+
+    .barber-avatar-wrap {
+      position: relative;
+      width: 78px;
+      height: 78px;
+      border-radius: 999px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      background: var(--bg-surface-elevated);
+      border: 2px solid var(--border-bright);
+      font-family: var(--font-mono);
+      font-weight: 700;
+      font-size: 1.15rem;
+      color: var(--text-primary);
+      transition: all 0.3s ease;
+    }
+
+    .barber-avatar-wrap.state-cutting {
+      border-color: var(--status-success);
+      box-shadow: 0 0 26px rgba(52, 211, 153, 0.35);
+    }
+
+    .barber-avatar-wrap.state-calling {
+      border-color: var(--status-warning);
+      box-shadow: 0 0 24px rgba(251, 191, 36, 0.3);
+    }
+
+    .barber-avatar-wrap.state-sleeping {
+      border-color: var(--border-subtle);
+      color: var(--text-secondary);
+    }
+
+    .zzz-bubble {
+      position: absolute;
+      top: -6px;
+      right: -18px;
+      font-family: var(--font-mono);
+      font-size: 0.85rem;
+      font-weight: 700;
+      color: #67e8f9;
+      animation: floatZzz 2s ease-in-out infinite;
+    }
+
+    @keyframes floatZzz {
+
+      0%,
+      100% {
+        transform: translate(0, 0);
+        opacity: 0.45;
+      }
+
+      50% {
+        transform: translate(5px, -8px);
+        opacity: 1;
+      }
+    }
+
+    .barber-state-pill {
+      font-family: var(--font-mono);
+      font-size: 0.8rem;
+      font-weight: 700;
+      padding: 4px 12px;
+      border-radius: 999px;
+    }
+
+    .chair-occupant {
+      font-family: var(--font-mono);
+      font-size: 0.84rem;
+      color: var(--text-secondary);
+    }
+
+    .progress-wrap {
+      width: 100%;
+      max-width: 300px;
+    }
+
+    .progress-track {
+      width: 100%;
+      height: 10px;
+      border-radius: 999px;
+      background: #0d201a;
+      border: 1px solid var(--border-subtle);
+      overflow: hidden;
+    }
+
+    .progress-fill {
+      width: 0%;
+      height: 100%;
+      background: var(--gradient-accent);
+      border-radius: 999px;
+      transition: width 0.08s linear;
+    }
+
+    .progress-caption {
+      display: flex;
+      justify-content: space-between;
+      font-family: var(--font-mono);
+      font-size: 0.72rem;
+      color: var(--text-muted);
+      margin-top: 6px;
+    }
+
+    /* Waiting Room Chairs */
+    .chairs-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 12px;
+      flex: 1;
+      align-content: center;
+    }
+
+    .chair-slot {
+      background: var(--bg-terminal);
+      border: 1px dashed var(--border-bright);
+      border-radius: var(--radius-md);
+      padding: 16px 10px;
+      min-height: 108px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      transition: all 0.25s ease;
+    }
+
+    .chair-slot.occupied {
+      border-style: solid;
+      border-color: rgba(251, 191, 36, 0.45);
+      background: rgba(251, 191, 36, 0.06);
+      box-shadow: 0 0 18px rgba(251, 191, 36, 0.08);
+      animation: seatPop 0.28s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+
+    @keyframes seatPop {
+      from {
+        opacity: 0;
+        transform: scale(0.86);
+      }
+
+      to {
+        opacity: 1;
+        transform: scale(1);
+      }
+    }
+
+    .customer-avatar {
+      width: 42px;
+      height: 42px;
+      border-radius: 999px;
+      background: linear-gradient(135deg, rgba(251, 191, 36, 0.22), rgba(16, 185, 129, 0.22));
+      border: 1px solid rgba(251, 191, 36, 0.6);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-family: var(--font-mono);
+      font-weight: 700;
+      font-size: 0.85rem;
+      color: #fde68a;
+    }
+
+    .chair-label {
+      font-family: var(--font-mono);
+      font-size: 0.72rem;
+      color: var(--text-muted);
+      letter-spacing: 0.04em;
+    }
+
+    .chair-slot.occupied .chair-label {
+      color: var(--status-warning);
+      font-weight: 600;
+    }
+
+    /* Execution Log Terminal */
+    .log-terminal-body {
+      height: 230px;
+      overflow-y: auto;
+      padding: 14px 16px;
+      font-family: var(--font-mono);
+      font-size: 0.79rem;
+      line-height: 1.6;
+      background: var(--bg-terminal);
+    }
+
+    .log-entry {
+      display: flex;
+      gap: 10px;
+      padding: 2px 0;
+      border-bottom: 1px solid rgba(22, 48, 40, 0.28);
+    }
+
+    .log-time {
+      color: var(--text-muted);
+      flex-shrink: 0;
+    }
+
+    .log-tag {
+      font-weight: 700;
+      min-width: 78px;
+      flex-shrink: 0;
+    }
+
+    .log-msg {
+      color: var(--text-secondary);
+      word-break: break-word;
+    }
+
+    /* Footer */
+    footer {
+      border-top: 1px solid var(--border-subtle);
+      padding: 28px 0 40px;
+      text-align: center;
+      color: var(--text-muted);
+      font-size: 0.86rem;
+    }
+
+    /* Scrollbars */
+    ::-webkit-scrollbar {
+      width: 8px;
+      height: 8px;
+    }
+
+    ::-webkit-scrollbar-track {
+      background: var(--bg-terminal);
+    }
+
+    ::-webkit-scrollbar-thumb {
+      background: #19382e;
+      border-radius: 999px;
+    }
+
+    ::-webkit-scrollbar-thumb:hover {
+      background: #245243;
+    }
+
+    /* Responsive */
+    @media (max-width: 980px) {
+
+      .hero-grid,
+      .pseudo-grid,
+      .shop-canvas,
+      .comparison-grid {
+        grid-template-columns: 1fr;
+      }
+
+      .grid-3 {
+        grid-template-columns: 1fr;
+      }
+
+      .kpi-strip {
+        grid-template-columns: repeat(2, 1fr);
+      }
+
+      .kpi-strip .kpi-card:last-child {
+        grid-column: span 2;
+      }
+    }
+
+    @media (max-width: 640px) {
+      .nav-links {
+        display: none;
+      }
+
+      section {
+        padding: 48px 0;
+      }
+
+      .chairs-grid {
+        grid-template-columns: repeat(2, 1fr);
+      }
+
+      .kpi-strip {
+        grid-template-columns: 1fr;
+      }
+
+      .kpi-strip .kpi-card:last-child {
+        grid-column: auto;
+      }
+    }
+  </style>
+</head>
+
+<body>
+  <div class="bg-grid" aria-hidden="true"></div>
+
+  <!-- Navigation -->
+  <header class="navbar">
+    <div class="container nav-inner">
+      <a href="#top" class="brand">
+        <span class="brand-dot"></span>
+        <span>Sleeping Barber Simulator</span>
+      </a>
+      <nav class="nav-links" aria-label="Primary">
+        <a href="#learn">1 · Learn</a>
+        <a href="#simulator">2 &amp; 3 · Simulator</a>
+        <a href="#significance">OS Significance</a>
+      </nav>
+      <span class="nav-pill" id="navStatusPill">IDLE · SLEEPING</span>
+    </div>
+  </header>
+
+  <main id="top">
+    <!-- 1. Hero Section -->
+    <section class="hero">
+      <div class="container hero-grid">
+        <div>
+          <div class="category-pill">Operating Systems · Process Synchronization</div>
+          <h1>Sleeping Barber Problem Simulator</h1>
+          <p class="hero-subtitle">
+            Learn how an operating system coordinates concurrent threads with semaphores and mutexes, then send
+            customers in and watch every state transition animate.
+          </p>
+
+          <div class="hero-actions">
+            <a href="#learn" class="btn-primary">Start learning →</a>
+            <a href="#simulator" class="link-secondary">Jump to simulator</a>
+          </div>
+
+          <div class="flow-pills">
+            <a href="#learn" class="flow-pill">1 · Learn the rules</a>
+            <a href="#simulator" class="flow-pill">2 · Set chairs &amp; rate</a>
+            <a href="#simulator" class="flow-pill">3 · Watch it run</a>
+          </div>
+        </div>
+
+        <!-- macOS-style Terminal Preview -->
+        <div class="terminal-window" aria-label="Animated execution preview">
+          <div class="terminal-header">
+            <div class="mac-dots">
+              <span class="mac-dot red"></span>
+              <span class="mac-dot amber"></span>
+              <span class="mac-dot green"></span>
+            </div>
+            <span class="terminal-title">barber@os:~</span>
+            <button type="button" class="btn-ghost-sm" id="replayHeroBtn">↻ Replay</button>
+          </div>
+          <div class="hero-terminal-body" id="heroTerminalBody"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 2. Learn the Idea Section -->
+    <section id="learn">
+      <div class="container">
+        <div class="section-header">
+          <div class="section-kicker">1 · Learn the idea</div>
+          <h2 class="section-title">How Semaphores Prevent Race Conditions</h2>
+          <p class="section-subtitle">
+            One barber, a single barber chair, and <em>N</em> waiting room chairs. Threads must coordinate without
+            busy-waiting, lost wakeups, or negative seat counts.
+          </p>
+        </div>
+
+        <!-- Core Rule Box -->
+        <div class="core-rule-box">
+          <div class="core-rule-label">Core Synchronization Rule</div>
+          <p class="core-rule-text">
+            When a customer arrives, lock the <span class="inline-code">mutex</span> to check <span
+              class="inline-code">freeSeats</span>. If <span class="inline-code">freeSeats &gt; 0</span>, decrement it,
+            sit down, signal the barber, and release the <span class="inline-code">mutex</span>. Otherwise release the
+            <span class="inline-code">mutex</span> and leave (dropped). The barber sleeps when no customers are waiting
+            and wakes up only when signaled.
+          </p>
+        </div>
+
+        <!-- 3 Synchronization Primitives -->
+        <div class="grid-3">
+          <article class="card">
+            <span class="primitive-badge badge-emerald">Counting Semaphore · init = 0</span>
+            <h3 class="card-title-mono">customers</h3>
+            <div class="card-meta">Tracks waiting customers</div>
+            <p>
+              Incremented with <span class="inline-code">sem_post(customers)</span> when a customer takes a chair. The
+              barber blocks on <span class="inline-code">sem_wait(customers)</span> and sleeps at 0% CPU when the value
+              is 0.
+            </p>
+          </article>
+
+          <article class="card">
+            <span class="primitive-badge badge-cyan">Semaphore · init = 0</span>
+            <h3 class="card-title-mono">barbers</h3>
+            <div class="card-meta">Signals barber readiness</div>
+            <p>
+              After freeing a chair, the barber executes <span class="inline-code">sem_post(barbers)</span> so the next
+              waiting customer wakes from <span class="inline-code">sem_wait(barbers)</span> and enters the barber
+              chair.
+            </p>
+          </article>
+
+          <article class="card">
+            <span class="primitive-badge badge-amber">Binary Lock · init = 1</span>
+            <h3 class="card-title-mono">mutex</h3>
+            <div class="card-meta">Protects shared freeSeats</div>
+            <p>
+              Guarantees mutual exclusion while reading or updating <span class="inline-code">freeSeats</span> and the
+              waiting queue, preventing two concurrent arrivals from claiming the last chair.
+            </p>
+          </article>
+        </div>
+
+        <!-- Busy Waiting vs Blocking Semaphores -->
+        <div class="card comparison-card">
+          <div class="section-kicker" style="margin-bottom: 4px;">CPU Efficiency</div>
+          <h3 style="font-size: 1.2rem; font-weight: 700;">Busy Waiting vs. Blocking Semaphores</h3>
+          <div class="comparison-grid">
+            <div class="comp-col bad">
+              <div class="comp-head">
+                <span class="c-red">Busy Waiting (Spinlock Loop)</span>
+                <span class="primitive-badge badge-red" style="margin:0;">100% Idle CPU</span>
+              </div>
+              <p style="font-size: 0.88rem; color: var(--text-secondary);">
+                <span class="inline-code">while (waiting == 0) {}</span> forces the barber thread to burn an entire CPU
+                core polling memory in a tight loop, starving real work and draining battery.
+              </p>
+              <div class="cpu-bar-track">
+                <div class="cpu-bar-fill spin"></div>
+              </div>
+              <div class="c-red" style="font-family: var(--font-mono); font-size: 0.74rem;">CPU Usage while idle: ~100%
+                (spinning)</div>
+            </div>
+
+            <div class="comp-col good">
+              <div class="comp-head">
+                <span class="c-green">Blocking Semaphores (OS Wait Queue)</span>
+                <span class="primitive-badge badge-emerald" style="margin:0;">0% Idle CPU</span>
+              </div>
+              <p style="font-size: 0.88rem; color: var(--text-secondary);">
+                <span class="inline-code">sem_wait(customers)</span> moves the thread into a kernel sleep queue (<span
+                  class="inline-code">TASK_INTERRUPTIBLE</span>) and yields the CPU until <span
+                  class="inline-code">sem_post()</span> wakes it.
+              </p>
+              <div class="cpu-bar-track">
+                <div class="cpu-bar-fill block"></div>
+              </div>
+              <div class="c-green" style="font-family: var(--font-mono); font-size: 0.74rem;">CPU Usage while idle: 0%
+                (context-switched out)</div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Live Pseudocode Panel -->
+        <div class="card pseudocode-wrapper">
+          <div class="pseudo-header">
+            <div>
+              <div class="section-kicker" style="margin-bottom: 2px;">Live Execution Trace</div>
+              <h3 style="font-size: 1.18rem; font-weight: 700;">Concurrent Thread Pseudocode</h3>
+            </div>
+            <span class="primitive-badge badge-emerald" style="margin: 0;" id="pseudoSyncStatus">
+              ● Synced with simulator below
+            </span>
+          </div>
+
+          <div class="pseudo-grid">
+            <!-- Barber Thread -->
+            <div class="code-pane">
+              <div class="code-pane-head">
+                <span>Barber() Thread</span>
+                <span class="c-green" id="barberActiveTag">LINE 2 · SLEEPING</span>
+              </div>
+              <div class="code-lines" id="barberCodeLines">
+                <div class="code-line" data-line="b-1"><span class="code-line-num">1</span><span>while (true) {</span>
+                </div>
+                <div class="code-line active-line" data-line="b-2"><span class="code-line-num">2</span><span>
+                    sem_wait(customers); // sleep if 0</span></div>
+                <div class="code-line" data-line="b-3"><span class="code-line-num">3</span><span> sem_wait(mutex); //
+                    lock seats</span></div>
+                <div class="code-line" data-line="b-4"><span class="code-line-num">4</span><span> freeSeats++; // free a
+                    chair</span></div>
+                <div class="code-line" data-line="b-5"><span class="code-line-num">5</span><span> sem_post(barbers); //
+                    call customer</span></div>
+                <div class="code-line" data-line="b-6"><span class="code-line-num">6</span><span> sem_post(mutex); //
+                    unlock</span></div>
+                <div class="code-line" data-line="b-7"><span class="code-line-num">7</span><span> cut_hair(); //
+                    critical work</span></div>
+                <div class="code-line" data-line="b-8"><span class="code-line-num">8</span><span>}</span></div>
+              </div>
+            </div>
+
+            <!-- Customer Thread -->
+            <div class="code-pane">
+              <div class="code-pane-head">
+                <span>Customer() Thread</span>
+                <span class="c-cyan" id="customerActiveTag">IDLE</span>
+              </div>
+              <div class="code-lines" id="customerCodeLines">
+                <div class="code-line" data-line="c-1"><span class="code-line-num">1</span><span>sem_wait(mutex); //
+                    lock seats</span></div>
+                <div class="code-line" data-line="c-2"><span class="code-line-num">2</span><span>if (freeSeats &gt; 0)
+                    {</span></div>
+                <div class="code-line" data-line="c-3"><span class="code-line-num">3</span><span> freeSeats--; // take a
+                    seat</span></div>
+                <div class="code-line" data-line="c-4"><span class="code-line-num">4</span><span> sem_post(customers);
+                    // wake barber</span></div>
+                <div class="code-line" data-line="c-5"><span class="code-line-num">5</span><span> sem_post(mutex); //
+                    unlock</span></div>
+                <div class="code-line" data-line="c-6"><span class="code-line-num">6</span><span> sem_wait(barbers); //
+                    wait turn</span></div>
+                <div class="code-line" data-line="c-7"><span class="code-line-num">7</span><span> get_haircut(); // in
+                    chair</span></div>
+                <div class="code-line" data-line="c-8"><span class="code-line-num">8</span><span>} else {</span></div>
+                <div class="code-line" data-line="c-9"><span class="code-line-num">9</span><span> sem_post(mutex); //
+                    unlock</span></div>
+                <div class="code-line" data-line="c-10"><span class="code-line-num">10</span><span> leave_shop(); //
+                    DROPPED</span></div>
+                <div class="code-line" data-line="c-11"><span class="code-line-num">11</span><span>}</span></div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 3. Interactive Simulator Section -->
+    <section id="simulator">
+      <div class="container">
+        <div class="section-header">
+          <div class="section-kicker">2 &amp; 3 · Interactive Simulator</div>
+          <h2 class="section-title">Live Barbershop &amp; Semaphore Engine</h2>
+          <p class="section-subtitle">
+            Adjust waiting room capacity and haircut speed, then spawn customers manually or toggle Auto-Run to observe
+            real semaphore state transitions.
+          </p>
+        </div>
+
+        <!-- Controls Bar -->
+        <div class="card controls-bar">
+          <div class="sliders-group">
+            <div class="slider-control">
+              <div class="slider-label">
+                <label for="chairsSlider">Waiting Room Chairs</label>
+                <span class="slider-val" id="chairsSliderVal">3 chairs</span>
+              </div>
+              <input type="range" id="chairsSlider" min="1" max="6" step="1" value="3" />
+            </div>
+
+            <div class="slider-control">
+              <div class="slider-label">
+                <label for="durationSlider">Haircut Duration</label>
+                <span class="slider-val" id="durationSliderVal">2.5s</span>
+              </div>
+              <input type="range" id="durationSlider" min="1" max="5" step="0.5" value="2.5" />
+            </div>
+          </div>
+
+          <div class="buttons-group">
+            <button type="button" class="btn-primary" id="spawnBtn">+ Spawn Customer</button>
+            <button type="button" class="btn-secondary" id="autoRunBtn" aria-pressed="false">▶ Auto-Run: OFF</button>
+            <button type="button" class="btn-danger-ghost" id="resetBtn">Reset</button>
+          </div>
+        </div>
+
+        <!-- Live KPI / Semaphore Tracker Strip -->
+        <div class="kpi-strip">
+          <div class="kpi-card" id="kpiFreeSeatsCard">
+            <span class="kpi-label">freeSeats</span>
+            <span class="kpi-value c-green" id="kpiFreeSeats">3</span>
+            <span class="kpi-sub" id="kpiFreeSeatsSub">of 3 chairs available</span>
+          </div>
+
+          <div class="kpi-card" id="kpiCustomersCard">
+            <span class="kpi-label">customers sem</span>
+            <span class="kpi-value c-cyan" id="kpiCustomers">0</span>
+            <span class="kpi-sub">waiting count</span>
+          </div>
+
+          <div class="kpi-card" id="kpiBarbersCard">
+            <span class="kpi-label">barbers sem</span>
+            <span class="kpi-value" id="kpiBarbers">0</span>
+            <span class="kpi-sub">ready signal</span>
+          </div>
+
+          <div class="kpi-card" id="kpiMutexCard">
+            <span class="kpi-label">mutex lock</span>
+            <div class="mutex-badge mutex-unlocked" id="kpiMutexBadge">UNLOCKED (1)</div>
+            <span class="kpi-sub" id="kpiMutexOwner">No active holder</span>
+          </div>
+
+          <div class="kpi-card" id="kpiStatsCard">
+            <span class="kpi-label">Served | Dropped</span>
+            <div class="stats-inline">
+              <span class="c-green" id="kpiServed">0</span>
+              <span class="c-muted">|</span>
+              <span class="c-red" id="kpiDropped">0</span>
+            </div>
+            <span class="kpi-sub" id="kpiTotalArrivals">0 total arrivals</span>
+          </div>
+        </div>
+
+        <!-- Dropped Toast Banner -->
+        <div class="toast-slot">
+          <div class="drop-toast hidden" id="dropToast" role="alert">
+            <span id="dropToastText">Customer dropped: Waiting room is full.</span>
+            <span class="primitive-badge badge-red" style="margin: 0;">DROPPED</span>
+          </div>
+        </div>
+
+        <!-- Visual Barbershop Canvas -->
+        <div class="shop-canvas">
+          <!-- Barber Chair -->
+          <div class="shop-panel">
+            <div class="panel-head">
+              <div class="panel-title">Barber Chair</div>
+              <span class="barber-state-pill badge-cyan" id="barberStatePill">SLEEPING</span>
+            </div>
+
+            <div class="barber-stage">
+              <div class="barber-avatar-wrap state-sleeping" id="barberAvatar">
+                <span>B1</span>
+                <span class="zzz-bubble" id="barberZzz">Zzz</span>
+              </div>
+
+              <div class="chair-occupant" id="chairOccupant">
+                Chair Idle · Waiting on <span class="inline-code">sem_wait(customers)</span>
+              </div>
+
+              <div class="progress-wrap">
+                <div class="progress-track">
+                  <div class="progress-fill" id="haircutProgressFill"></div>
+                </div>
+                <div class="progress-caption">
+                  <span id="progressLabel">Idle</span>
+                  <span id="progressPercent">0%</span>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Waiting Room -->
+          <div class="shop-panel">
+            <div class="panel-head">
+              <div class="panel-title">Waiting Room</div>
+              <span class="primitive-badge badge-amber" style="margin:0;" id="waitingCountBadge">0 / 3 Occupied</span>
+            </div>
+
+            <div class="chairs-grid" id="chairsGrid" aria-live="polite"></div>
+          </div>
+        </div>
+
+        <!-- Timestamped Execution Log Terminal -->
+        <div class="terminal-window">
+          <div class="terminal-header">
+            <div class="mac-dots">
+              <span class="mac-dot red"></span>
+              <span class="mac-dot amber"></span>
+              <span class="mac-dot green"></span>
+            </div>
+            <span class="terminal-title">barber@sim:~/events.log</span>
+            <button type="button" class="btn-ghost-sm" id="clearLogBtn">Clear Log</button>
+          </div>
+          <div class="log-terminal-body" id="simLogBody"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 4. OS Significance Section -->
+    <section id="significance">
+      <div class="container">
+        <div class="section-header">
+          <div class="section-kicker">Real-World Architecture</div>
+          <h2 class="section-title">Why the Sleeping Barber Matters in OS &amp; Systems</h2>
+          <p class="section-subtitle">
+            The same bounded-queue and sleep/wake synchronization pattern powers production web servers, task
+            schedulers, and kernel I/O subsystems.
+          </p>
+        </div>
+
+        <div class="grid-3">
+          <article class="card">
+            <span class="primitive-badge badge-emerald">Concurrency</span>
+            <h3 style="font-size: 1.08rem; font-weight: 700; margin-bottom: 8px;">Thread Pools &amp; Worker Queues</h3>
+            <p>
+              Web servers keep idle worker threads parked on a semaphore or condition variable (sleeping barber) and
+              wake them immediately when incoming HTTP requests arrive—avoiding thread creation overhead and CPU spin.
+            </p>
+          </article>
+
+          <article class="card">
+            <span class="primitive-badge badge-amber">Backpressure</span>
+            <h3 style="font-size: 1.08rem; font-weight: 700; margin-bottom: 8px;">Bounded Buffers &amp; Load Shedding
+            </h3>
+            <p>
+              Finite waiting chairs model a bounded request queue. When traffic spikes beyond capacity (<span
+                class="inline-code">freeSeats == 0</span>), systems shed excess requests immediately (HTTP 503) instead
+              of exhausting RAM and crashing.
+            </p>
+          </article>
+
+          <article class="card">
+            <span class="primitive-badge badge-cyan">Correctness</span>
+            <h3 style="font-size: 1.08rem; font-weight: 700; margin-bottom: 8px;">Time/Space Overhead &amp; Safety</h3>
+            <p>
+              Each arrival and departure executes in <strong>O(1)</strong> time and <strong>O(N)</strong> bounded space.
+              Strict lock ordering and short critical sections guarantee zero busy-waiting, no lost wakeups, and
+              deadlock freedom.
+            </p>
+          </article>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer>
+    <div class="container">
+      Sleeping Barber Problem Simulator · Operating Systems Process Synchronization Interactive Lab
+    </div>
+  </footer>
+
+  <script>
+    (function () {
+      'use strict';
+
+      /* =========================================================================
+       * 1. HERO TERMINAL TYPEWRITER PREVIEW
+       * ========================================================================= */
+      const heroTerminalBody = document.getElementById('heroTerminalBody');
+      const replayHeroBtn = document.getElementById('replayHeroBtn');
+
+      const heroTraceScript = [
+        { cls: 'c-muted', text: '$ ./sleeping-barber --chairs=3 --haircut=2500ms' },
+        { cls: 'c-cyan', text: '[BARBER]  sem_wait(customers) -> count=0, entering SLEEP' },
+        { cls: 'c-green', text: '[C1]      sem_wait(mutex) LOCKED -> freeSeats: 3 -> 2' },
+        { cls: 'c-green', text: '[C1]      sem_post(customers) -> waking BARBER!' },
+        { cls: 'c-amber', text: '[BARBER]  woke up! freeSeats: 2 -> 3, sem_post(barbers)' },
+        { cls: 'c-green', text: '[BARBER]  CUTTING HAIR for C1 (2.5s)...' },
+        { cls: 'c-amber', text: '[C2..C4]  burst arrival -> seated in chairs [1, 2, 3]' },
+        { cls: 'c-red', text: '[C5]      freeSeats == 0 -> sem_post(mutex) -> DROPPED!' },
+        { cls: 'c-green', text: '[BARBER]  C1 served -> calling next customer C2' }
+      ];
+
+      let heroAnimId = 0;
+
+      async function playHeroTerminal() {
+        const myId = ++heroAnimId;
+        heroTerminalBody.innerHTML = '';
+
+        for (let i = 0; i < heroTraceScript.length; i++) {
+          if (myId !== heroAnimId) return;
+          const entry = heroTraceScript[i];
+          const lineEl = document.createElement('div');
+          lineEl.className = 'term-line ' + entry.cls;
+          const textSpan = document.createElement('span');
+          const cursor = document.createElement('span');
+          cursor.className = 'term-cursor';
+          lineEl.appendChild(textSpan);
+          lineEl.appendChild(cursor);
+          heroTerminalBody.appendChild(lineEl);
+
+          for (let c = 0; c < entry.text.length; c++) {
+            if (myId !== heroAnimId) return;
+            textSpan.textContent += entry.text[c];
+            heroTerminalBody.scrollTop = heroTerminalBody.scrollHeight;
+            await sleepRaw(16);
+          }
+
+          cursor.remove();
+          await sleepRaw(210);
+        }
+
+        if (myId !== heroAnimId) return;
+        const endCursorLine = document.createElement('div');
+        endCursorLine.className = 'term-line c-muted';
+        endCursorLine.innerHTML = '$ <span class="term-cursor"></span>';
+        heroTerminalBody.appendChild(endCursorLine);
+      }
+
+      function sleepRaw(ms) {
+        return new Promise((resolve) => setTimeout(resolve, ms));
+      }
+
+      replayHeroBtn.addEventListener('click', playHeroTerminal);
+
+      /* =========================================================================
+       * 2. OS SEMAPHORE PRIMITIVE & CONCURRENCY ENGINE
+       * ========================================================================= */
+      class SimResetError extends Error {
+        constructor() {
+          super('Simulation reset');
+        }
+      }
+
+      class Semaphore {
+        constructor(initialValue, name, onUpdate) {
+          this.value = initialValue;
+          this.name = name;
+          this.waiters = [];
+          this.onUpdate = onUpdate || function () { };
+        }
+
+        wait(actor, runIdCheck) {
+          if (!runIdCheck()) return Promise.reject(new SimResetError());
+          if (this.value > 0) {
+            this.value--;
+            this.onUpdate(this.value, actor);
+            return Promise.resolve();
+          }
+          return new Promise((resolve, reject) => {
+            this.waiters.push({ resolve, reject, actor });
+            this.onUpdate(this.value, actor);
+          });
+        }
+
+        post(actor) {
+          if (this.waiters.length > 0) {
+            const nextWaiter = this.waiters.shift();
+            this.onUpdate(this.value, actor);
+            nextWaiter.resolve();
+          } else {
+            this.value++;
+            this.onUpdate(this.value, actor);
+          }
+        }
+
+        clearAll() {
+          while (this.waiters.length > 0) {
+            const w = this.waiters.shift();
+            w.reject(new SimResetError());
+          }
+        }
+      }
+
+      /* =========================================================================
+       * 3. DOM ELEMENTS & SIMULATOR STATE
+       * ========================================================================= */
+      const chairsSlider = document.getElementById('chairsSlider');
+      const chairsSliderVal = document.getElementById('chairsSliderVal');
+      const durationSlider = document.getElementById('durationSlider');
+      const durationSliderVal = document.getElementById('durationSliderVal');
+      const spawnBtn = document.getElementById('spawnBtn');
+      const autoRunBtn = document.getElementById('autoRunBtn');
+      const resetBtn = document.getElementById('resetBtn');
+      const clearLogBtn = document.getElementById('clearLogBtn');
+
+      const kpiFreeSeats = document.getElementById('kpiFreeSeats');
+      const kpiFreeSeatsSub = document.getElementById('kpiFreeSeatsSub');
+      const kpiCustomers = document.getElementById('kpiCustomers');
+      const kpiBarbers = document.getElementById('kpiBarbers');
+      const kpiMutexBadge = document.getElementById('kpiMutexBadge');
+      const kpiMutexOwner = document.getElementById('kpiMutexOwner');
+      const kpiServed = document.getElementById('kpiServed');
+      const kpiDropped = document.getElementById('kpiDropped');
+      const kpiTotalArrivals = document.getElementById('kpiTotalArrivals');
+
+      const kpiFreeSeatsCard = document.getElementById('kpiFreeSeatsCard');
+      const kpiCustomersCard = document.getElementById('kpiCustomersCard');
+      const kpiBarbersCard = document.getElementById('kpiBarbersCard');
+      const kpiMutexCard = document.getElementById('kpiMutexCard');
+      const kpiStatsCard = document.getElementById('kpiStatsCard');
+
+      const dropToast = document.getElementById('dropToast');
+      const dropToastText = document.getElementById('dropToastText');
+
+      const barberStatePill = document.getElementById('barberStatePill');
+      const barberAvatar = document.getElementById('barberAvatar');
+      const barberZzz = document.getElementById('barberZzz');
+      const chairOccupant = document.getElementById('chairOccupant');
+      const haircutProgressFill = document.getElementById('haircutProgressFill');
+      const progressLabel = document.getElementById('progressLabel');
+      const progressPercent = document.getElementById('progressPercent');
+      const chairsGrid = document.getElementById('chairsGrid');
+      const simLogBody = document.getElementById('simLogBody');
+      const navStatusPill = document.getElementById('navStatusPill');
+      const barberActiveTag = document.getElementById('barberActiveTag');
+      const customerActiveTag = document.getElementById('customerActiveTag');
+
+      const STEP_DELAY_MS = 130;
+
+      const state = {
+        runId: 0,
+        totalChairs: 3,
+        freeSeats: 3,
+        haircutDurationMs: 2500,
+        waitingQueue: [],
+        currentCustomer: null,
+        barberStatus: 'SLEEPING', // SLEEPING | CALLING_NEXT | CUTTING
+        served: 0,
+        dropped: 0,
+        nextCustomerNum: 1,
+        autoRun: false,
+        autoRunTimer: null,
+        mutexHolder: null,
+        toastTimer: null,
+        customersSem: null,
+        barbersSem: null,
+        mutexSem: null
+      };
+
+      function isRunActive(runId) {
+        return runId === state.runId;
+      }
+
+      function simDelay(ms, runId) {
+        return new Promise((resolve, reject) => {
+          setTimeout(() => {
+            if (!isRunActive(runId)) {
+              reject(new SimResetError());
+            } else {
+              resolve();
+            }
+          }, ms);
+        });
+      }
+
+      function pulseElement(el) {
+        el.classList.remove('pulse');
+        void el.offsetWidth;
+        el.classList.add('pulse');
+      }
+
+      function highlightPseudoLine(thread, lineId, label, variant) {
+        const containerId = thread === 'barber' ? 'barberCodeLines' : 'customerCodeLines';
+        const container = document.getElementById(containerId);
+        const lines = container.querySelectorAll('.code-line');
+        lines.forEach((el) => {
+          el.classList.remove('active-line', 'active-warn', 'active-error');
+          if (lineId && el.getAttribute('data-line') === lineId) {
+            const cls =
+              variant === 'warn'
+                ? 'active-warn'
+                : variant === 'error'
+                  ? 'active-error'
+                  : 'active-line';
+            el.classList.add(cls);
+          }
+        });
+
+        if (thread === 'barber') {
+          barberActiveTag.textContent = label || 'IDLE';
+        } else {
+          customerActiveTag.textContent = label || 'IDLE';
+        }
+      }
+
+      function addLog(tag, tagClass, message) {
+        const now = new Date();
+        const ts =
+          String(now.getHours()).padStart(2, '0') +
+          ':' +
+          String(now.getMinutes()).padStart(2, '0') +
+          ':' +
+          String(now.getSeconds()).padStart(2, '0') +
+          '.' +
+          String(now.getMilliseconds()).padStart(3, '0');
+
+        const row = document.createElement('div');
+        row.className = 'log-entry';
+
+        const timeSpan = document.createElement('span');
+        timeSpan.className = 'log-time';
+        timeSpan.textContent = ts;
+
+        const tagSpan = document.createElement('span');
+        tagSpan.className = 'log-tag ' + tagClass;
+        tagSpan.textContent = '[' + tag + ']';
+
+        const msgSpan = document.createElement('span');
+        msgSpan.className = 'log-msg';
+        msgSpan.textContent = message;
+
+        row.appendChild(timeSpan);
+        row.appendChild(tagSpan);
+        row.appendChild(msgSpan);
+        simLogBody.appendChild(row);
+
+        // Cap log rows to keep DOM fast on long auto-runs
+        while (simLogBody.children.length > 180) {
+          simLogBody.removeChild(simLogBody.firstChild);
+        }
+        simLogBody.scrollTop = simLogBody.scrollHeight;
+      }
+
+      function showDropToast(customerId) {
+        dropToastText.textContent =
+          'Customer ' +
+          customerId +
+          ' arrived to a full waiting room (freeSeats == 0) and left.';
+        dropToast.classList.remove('hidden');
+        clearTimeout(state.toastTimer);
+        state.toastTimer = setTimeout(() => {
+          dropToast.classList.add('hidden');
+        }, 3200);
+      }
+
+      function renderKPIs(changedKey) {
+        kpiFreeSeats.textContent = String(state.freeSeats);
+        kpiFreeSeatsSub.textContent =
+          'of ' + state.totalChairs + (state.totalChairs === 1 ? ' chair available' : ' chairs available');
+        kpiFreeSeats.className =
+          'kpi-value ' + (state.freeSeats === 0 ? 'c-red' : 'c-green');
+
+        kpiCustomers.textContent = String(state.customersSem ? state.customersSem.value : 0);
+        kpiBarbers.textContent = String(state.barbersSem ? state.barbersSem.value : 0);
+
+        const mutexLocked = state.mutexSem ? state.mutexSem.value === 0 : false;
+        if (mutexLocked) {
+          kpiMutexBadge.className = 'mutex-badge mutex-locked';
+          kpiMutexBadge.textContent = 'LOCKED (0)';
+          kpiMutexOwner.textContent = state.mutexHolder
+            ? 'Held by ' + state.mutexHolder
+            : 'Critical section active';
+        } else {
+          kpiMutexBadge.className = 'mutex-badge mutex-unlocked';
+          kpiMutexBadge.textContent = 'UNLOCKED (1)';
+          kpiMutexOwner.textContent = 'No active holder';
+        }
+
+        kpiServed.textContent = String(state.served);
+        kpiDropped.textContent = String(state.dropped);
+        kpiTotalArrivals.textContent =
+          (state.nextCustomerNum - 1) + ' total arrivals';
+
+        if (changedKey === 'freeSeats') pulseElement(kpiFreeSeatsCard);
+        if (changedKey === 'customers') pulseElement(kpiCustomersCard);
+        if (changedKey === 'barbers') pulseElement(kpiBarbersCard);
+        if (changedKey === 'mutex') pulseElement(kpiMutexCard);
+        if (changedKey === 'stats') pulseElement(kpiStatsCard);
+      }
+
+      function renderWaitingChairs() {
+        const displayCount = Math.max(state.totalChairs, state.waitingQueue.length);
+        chairsGrid.innerHTML = '';
+
+        for (let i = 0; i < displayCount; i++) {
+          const occupant = state.waitingQueue[i];
+          const slot = document.createElement('div');
+          slot.className = 'chair-slot' + (occupant ? ' occupied' : '');
+
+          if (occupant) {
+            const avatar = document.createElement('div');
+            avatar.className = 'customer-avatar';
+            avatar.textContent = occupant.id;
+
+            const label = document.createElement('div');
+            label.className = 'chair-label';
+            label.textContent = 'WAITING · #' + (i + 1);
+
+            slot.appendChild(avatar);
+            slot.appendChild(label);
+          } else {
+            const emptyIcon = document.createElement('div');
+            emptyIcon.style.fontFamily = 'var(--font-mono)';
+            emptyIcon.style.fontSize = '0.8rem';
+            emptyIcon.style.color = 'var(--text-muted)';
+            emptyIcon.textContent = '[ ]';
+
+            const label = document.createElement('div');
+            label.className = 'chair-label';
+            label.textContent = 'EMPTY';
+
+            slot.appendChild(emptyIcon);
+            slot.appendChild(label);
+          }
+
+          chairsGrid.appendChild(slot);
+        }
+
+        waitingCountBadge.textContent =
+          state.waitingQueue.length + ' / ' + state.totalChairs + ' Occupied';
+      }
+
+      function renderBarberArea() {
+        barberAvatar.classList.remove('state-sleeping', 'state-calling', 'state-cutting');
+
+        if (state.barberStatus === 'SLEEPING') {
+          barberAvatar.classList.add('state-sleeping');
+          barberZzz.classList.remove('hidden');
+          barberStatePill.className = 'barber-state-pill badge-cyan';
+          barberStatePill.textContent = 'SLEEPING';
+          navStatusPill.textContent = 'IDLE · SLEEPING';
+          chairOccupant.innerHTML =
+            'Chair Idle · Waiting on <span class="inline-code">sem_wait(customers)</span>';
+          haircutProgressFill.style.width = '0%';
+          progressLabel.textContent = 'Sleeping (0% CPU)';
+          progressPercent.textContent = '0%';
+        } else if (state.barberStatus === 'CALLING_NEXT') {
+          barberAvatar.classList.add('state-calling');
+          barberZzz.classList.add('hidden');
+          barberStatePill.className = 'barber-state-pill badge-amber';
+          barberStatePill.textContent = 'CALLING NEXT';
+          navStatusPill.textContent = 'ACTIVE · CALLING NEXT';
+          chairOccupant.textContent = 'Signaling next waiting customer via sem_post(barbers)...';
+        } else if (state.barberStatus === 'CUTTING') {
+          barberAvatar.classList.add('state-cutting');
+          barberZzz.classList.add('hidden');
+          barberStatePill.className = 'barber-state-pill badge-emerald';
+          barberStatePill.textContent = 'CUTTING HAIR';
+          navStatusPill.textContent =
+            'BUSY · CUTTING ' + (state.currentCustomer ? state.currentCustomer.id : '');
+          chairOccupant.innerHTML =
+            'Serving <span class="primitive-badge badge-emerald" style="margin:0 4px;">' +
+            (state.currentCustomer ? state.currentCustomer.id : '?') +
+            '</span> in Barber Chair';
+        }
+      }
+
+      /* =========================================================================
+       * 4. BARBER & CUSTOMER CONCURRENT THREAD ROUTINES
+       * ========================================================================= */
+      async function runBarberLoop(runId) {
+        try {
+          while (isRunActive(runId)) {
+            // Line 2: sem_wait(customers)
+            state.barberStatus = 'SLEEPING';
+            state.currentCustomer = null;
+            renderBarberArea();
+            highlightPseudoLine('barber', 'b-2', 'LINE 2 · SLEEPING');
+            addLog('BARBER', 'c-cyan', 'sem_wait(customers) -> waiting for customers');
+
+            await state.customersSem.wait('BARBER', () => isRunActive(runId));
+            if (!isRunActive(runId)) return;
+
+            // Woken up: acquire mutex
+            state.barberStatus = 'CALLING_NEXT';
+            renderBarberArea();
+            highlightPseudoLine('barber', 'b-3', 'LINE 3 · WAIT MUTEX', 'warn');
+            addLog('BARBER', 'c-amber', 'woke up! requesting sem_wait(mutex)');
+
+            await state.mutexSem.wait('BARBER', () => isRunActive(runId));
+            if (!isRunActive(runId)) return;
+            state.mutexHolder = 'BARBER';
+            renderKPIs('mutex');
+
+            await simDelay(STEP_DELAY_MS, runId);
+
+            // Line 4: freeSeats++ and dequeue next customer
+            const nextCust = state.waitingQueue.shift() || null;
+            state.freeSeats = Math.min(
+              state.totalChairs,
+              Math.max(0, state.totalChairs - state.waitingQueue.length)
+            );
+            state.currentCustomer = nextCust;
+
+            highlightPseudoLine('barber', 'b-4', 'LINE 4 · FREE SEAT');
+            renderWaitingChairs();
+            renderKPIs('freeSeats');
+            addLog(
+              'BARBER',
+              'c-green',
+              'sem_wait(mutex) ACQUIRED -> freeSeats=' +
+              state.freeSeats +
+              (nextCust ? ' (called ' + nextCust.id + ')' : '')
+            );
+
+            await simDelay(STEP_DELAY_MS, runId);
+
+            // Line 5: sem_post(barbers)
+            highlightPseudoLine('barber', 'b-5', 'LINE 5 · POST BARBERS');
+            state.barbersSem.post('BARBER');
+            renderKPIs('barbers');
+            addLog('BARBER', 'c-cyan', 'sem_post(barbers) -> signaling customer to chair');
+
+            await simDelay(STEP_DELAY_MS, runId);
+
+            // Line 6: sem_post(mutex)
+            highlightPseudoLine('barber', 'b-6', 'LINE 6 · UNLOCK MUTEX');
+            state.mutexHolder = null;
+            state.mutexSem.post('BARBER');
+            renderKPIs('mutex');
+            addLog('BARBER', 'c-amber', 'sem_post(mutex) -> UNLOCKED');
+
+            // Line 7: cut_hair()
+            state.barberStatus = 'CUTTING';
+            renderBarberArea();
+            highlightPseudoLine('barber', 'b-7', 'LINE 7 · CUTTING HAIR');
+            addLog(
+              'BARBER',
+              'c-green',
+              'cutting hair for ' +
+              (nextCust ? nextCust.id : 'customer') +
+              ' (' +
+              (state.haircutDurationMs / 1000).toFixed(1) +
+              's)'
+            );
+
+            await animateHaircutProgress(runId);
+            if (!isRunActive(runId)) return;
+
+            if (nextCust && nextCust.resolveChairDone) {
+              nextCust.resolveChairDone();
+            }
+
+            state.served++;
+            state.currentCustomer = null;
+            renderKPIs('stats');
+            addLog(
+              'SERVED',
+              'c-green',
+              (nextCust ? nextCust.id : 'Customer') +
+              ' finished haircut! Total served=' +
+              state.served
+            );
+          }
+        } catch (err) {
+          if (!(err instanceof SimResetError)) {
+            console.error(err);
+          }
+        }
+      }
+
+      async function animateHaircutProgress(runId) {
+        const start = performance.now();
+        while (isRunActive(runId)) {
+          const duration = state.haircutDurationMs;
+          const elapsed = performance.now() - start;
+          const pct = Math.min(100, (elapsed / duration) * 100);
+          haircutProgressFill.style.width = pct.toFixed(1) + '%';
+          progressPercent.textContent = Math.round(pct) + '%';
+          const remaining = Math.max(0, (duration - elapsed) / 1000);
+          progressLabel.textContent =
+            pct >= 100 ? 'Complete' : remaining.toFixed(1) + 's left';
+
+          if (pct >= 100) break;
+          await simDelay(50, runId);
+        }
+      }
+
+      async function spawnCustomer() {
+        const runId = state.runId;
+        const custId = 'C' + state.nextCustomerNum++;
+        const customerObj = { id: custId, resolveChairDone: null };
+
+        addLog('ARRIVAL', 'c-cyan', custId + ' entered shop -> requesting sem_wait(mutex)');
+        highlightPseudoLine('customer', 'c-1', custId + ' · WAIT MUTEX', 'warn');
+
+        try {
+          await state.mutexSem.wait(custId, () => isRunActive(runId));
+          if (!isRunActive(runId)) return;
+
+          state.mutexHolder = custId;
+          renderKPIs('mutex');
+
+          await simDelay(STEP_DELAY_MS, runId);
+
+          // Line 2: check freeSeats > 0
+          highlightPseudoLine('customer', 'c-2', custId + ' · CHECK SEATS');
+
+          if (state.freeSeats > 0) {
+            // Line 3: freeSeats-- and push to waiting room
+            state.waitingQueue.push(customerObj);
+            state.freeSeats = Math.max(0, state.totalChairs - state.waitingQueue.length);
+            highlightPseudoLine('customer', 'c-3', custId + ' · SIT DOWN');
+            renderWaitingChairs();
+            renderKPIs('freeSeats');
+            addLog(
+              custId,
+              'c-green',
+              'freeSeats > 0 -> sat in waiting room (freeSeats=' + state.freeSeats + ')'
+            );
+
+            await simDelay(STEP_DELAY_MS, runId);
+
+            // Line 4: sem_post(customers)
+            highlightPseudoLine('customer', 'c-4', custId + ' · POST CUSTOMERS');
+            state.customersSem.post(custId);
+            renderKPIs('customers');
+            addLog(custId, 'c-cyan', 'sem_post(customers) -> barber notified');
+
+            await simDelay(STEP_DELAY_MS, runId);
+
+            // Line 5: sem_post(mutex)
+            highlightPseudoLine('customer', 'c-5', custId + ' · UNLOCK MUTEX');
+            state.mutexHolder = null;
+            state.mutexSem.post(custId);
+            renderKPIs('mutex');
+            addLog(custId, 'c-amber', 'sem_post(mutex) -> UNLOCKED');
+
+            // Line 6: sem_wait(barbers)
+            highlightPseudoLine('customer', 'c-6', custId + ' · WAIT BARBER');
+            await state.barbersSem.wait(custId, () => isRunActive(runId));
+            if (!isRunActive(runId)) return;
+
+            // Line 7: get_haircut()
+            highlightPseudoLine('customer', 'c-7', custId + ' · GETTING HAIRCUT');
+            await new Promise((resolve, reject) => {
+              if (!isRunActive(runId)) return reject(new SimResetError());
+              customerObj.resolveChairDone = resolve;
+            });
+
+            if (!isRunActive(runId)) return;
+            highlightPseudoLine('customer', null, 'IDLE');
+          } else {
+            // Waiting room full -> release mutex and leave
+            await simDelay(STEP_DELAY_MS, runId);
+            highlightPseudoLine('customer', 'c-9', custId + ' · UNLOCK (FULL)', 'error');
+            state.mutexHolder = null;
+            state.mutexSem.post(custId);
+            renderKPIs('mutex');
+
+            await simDelay(STEP_DELAY_MS, runId);
+            highlightPseudoLine('customer', 'c-10', custId + ' · DROPPED', 'error');
+            state.dropped++;
+            renderKPIs('stats');
+            showDropToast(custId);
+            addLog(
+              'DROPPED',
+              'c-red',
+              custId + ' saw freeSeats == 0 -> sem_post(mutex) & left shop!'
+            );
+          }
+        } catch (err) {
+          if (!(err instanceof SimResetError)) {
+            console.error(err);
+          }
+        }
+      }
+
+      /* =========================================================================
+       * 5. AUTO-RUN & SIMULATION LIFECYCLE CONTROLS
+       * ========================================================================= */
+      function scheduleNextAutoSpawn() {
+        if (!state.autoRun) return;
+        const randomDelayMs = 650 + Math.floor(Math.random() * 1450);
+        state.autoRunTimer = setTimeout(() => {
+          if (!state.autoRun) return;
+          spawnCustomer();
+          scheduleNextAutoSpawn();
+        }, randomDelayMs);
+      }
+
+      function setAutoRun(enabled) {
+        state.autoRun = enabled;
+        clearTimeout(state.autoRunTimer);
+        if (enabled) {
+          autoRunBtn.classList.add('active-autorun');
+          autoRunBtn.setAttribute('aria-pressed', 'true');
+          autoRunBtn.textContent = '⏸ Auto-Run: ON';
+          addLog('SYSTEM', 'c-green', 'Auto-Run enabled (spawning customers at random intervals)');
+          spawnCustomer();
+          scheduleNextAutoSpawn();
+        } else {
+          autoRunBtn.classList.remove('active-autorun');
+          autoRunBtn.setAttribute('aria-pressed', 'false');
+          autoRunBtn.textContent = '▶ Auto-Run: OFF';
+        }
+      }
+
+      function resetSimulation() {
+        setAutoRun(false);
+        state.runId++;
+
+        if (state.customersSem) state.customersSem.clearAll();
+        if (state.barbersSem) state.barbersSem.clearAll();
+        if (state.mutexSem) state.mutexSem.clearAll();
+
+        clearTimeout(state.toastTimer);
+        dropToast.classList.add('hidden');
+
+        state.totalChairs = Number(chairsSlider.value);
+        state.freeSeats = state.totalChairs;
+        state.waitingQueue = [];
+        state.currentCustomer = null;
+        state.barberStatus = 'SLEEPING';
+        state.served = 0;
+        state.dropped = 0;
+        state.nextCustomerNum = 1;
+        state.mutexHolder = null;
+
+        state.customersSem = new Semaphore(0, 'customers', () => renderKPIs('customers'));
+        state.barbersSem = new Semaphore(0, 'barbers', () => renderKPIs('barbers'));
+        state.mutexSem = new Semaphore(1, 'mutex', () => renderKPIs('mutex'));
+
+        simLogBody.innerHTML = '';
+        addLog(
+          'INIT',
+          'c-green',
+          'Initialized shop: chairs=' +
+          state.totalChairs +
+          ', customers=0, barbers=0, mutex=1'
+        );
+
+        highlightPseudoLine('customer', null, 'IDLE');
+        renderKPIs();
+        renderWaitingChairs();
+        renderBarberArea();
+
+        runBarberLoop(state.runId);
+      }
+
+      /* Event Bindings */
+      chairsSlider.addEventListener('input', () => {
+        const nextTotal = Number(chairsSlider.value);
+        chairsSliderVal.textContent = nextTotal + (nextTotal === 1 ? ' chair' : ' chairs');
+        state.totalChairs = nextTotal;
+        state.freeSeats = Math.max(0, nextTotal - state.waitingQueue.length);
+        renderWaitingChairs();
+        renderKPIs('freeSeats');
+        addLog(
+          'CONFIG',
+          'c-amber',
+          'Waiting chairs updated to ' + nextTotal + ' (freeSeats=' + state.freeSeats + ')'
+        );
+      });
+
+      durationSlider.addEventListener('input', () => {
+        const sec = Number(durationSlider.value);
+        durationSliderVal.textContent = sec.toFixed(1).replace(/\.0$/, '') + 's';
+        state.haircutDurationMs = sec * 1000;
+        addLog('CONFIG', 'c-amber', 'Haircut duration updated to ' + sec.toFixed(1) + 's');
+      });
+
+      spawnBtn.addEventListener('click', () => {
+        spawnCustomer();
+      });
+
+      autoRunBtn.addEventListener('click', () => {
+        setAutoRun(!state.autoRun);
+      });
+
+      resetBtn.addEventListener('click', () => {
+        resetSimulation();
+      });
+
+      clearLogBtn.addEventListener('click', () => {
+        simLogBody.innerHTML = '';
+        addLog('SYSTEM', 'c-muted', 'Log cleared');
+      });
+
+      /* Boot */
+      playHeroTerminal();
+      resetSimulation();
+    })();
+  </script>
+</body>
+
+</html>
